@@ -51,14 +51,35 @@ namespace Excel_Iterate
         internal bool StructureUsesLevel = true;
         private string destination, sourceSheet, sourceCell, scratch, workingFile, loadedInput;
         private int position;
-        private bool writing, stopping, inTick, currentStarted;
+        private bool writing, stopping, inTick, currentStarted, disposed;
         private ComBag refs;
         private object workBook;
         private SingleSummaryForm workerForm;
         private SummaryAreaHost worker;
-        internal static void Show(object application, Form owner)
+        internal static void Show(object application, Form launcher)
         {
-            using (var batch = new SummaryFileBatch(application)) batch.dialog.ShowDialog(owner);
+            var batch = new SummaryFileBatch(application);
+            EventHandler closeBatch = delegate { batch.Dispose(); };
+            bool launcherWasEnabled = launcher.Enabled;
+            launcher.Disposed += closeBatch;
+            batch.dialog.Disposed += delegate
+            {
+                launcher.Disposed -= closeBatch;
+                if (!launcher.IsDisposed) launcher.Enabled = launcherWasEnabled;
+            };
+            batch.dialog.FormClosed += delegate { batch.Dispose(); };
+            try
+            {
+                launcher.Enabled = false;
+                // Keep the workbook interactive and let the user restore the batch
+                // window from the taskbar independently of the launcher.
+                batch.dialog.Show();
+            }
+            catch
+            {
+                batch.Dispose();
+                throw;
+            }
         }
         private SummaryFileBatch(object application)
         {
@@ -85,9 +106,9 @@ namespace Excel_Iterate
             var chooseOutput = Ui.Button("选择输出文件夹", 155);
             chooseOutput.Click += delegate { string path = HostDialogService.Folder(dialog, "选择结果输出文件夹", true); if (!string.IsNullOrEmpty(path)) output.Text = path; };
             AddRow("输入文件夹", input, chooseInput, loadInput); AddRow("使用预设", presetPath, choosePreset, importPreset); AddRow("输出文件夹", output, chooseOutput);
-            AddRow("路径来源",Inline(pathSheet,new Label{Text="单元格",AutoSize=true},pathCell));
-            AddRow("模板与粘贴起点",Inline(templateName,new Label{Text="已编排区域",AutoSize=true},templateArea,new Label{Text="粘贴起点",AutoSize=true},pasteStart));
-            AddRow("Lead公司范围",Inline(leadName,leadArea));
+            AddParameterRow("路径来源表", pathSheet, "单元格", pathCell);
+            AddParameterRow("模板工作表", templateName, "已编排区域", templateArea, "粘贴起点", pasteStart);
+            AddParameterRow("Lead 工作表", leadName, "公司范围", leadArea);
             AddRow("外链文件名称列",Inline(linkFileColumn,new Label{Text="读取同一Lead行的完整文件名（含.xlsx）；列名仍由重复变量取简称。",AutoSize=true}));
             var addRepeat=Ui.Button("添加重复变量",140);addRepeat.Click+=delegate{AddVariable("repeat");};var addYear=Ui.Button("添加年度变量",140);addYear.Click+=delegate{AddVariable("year");};
             AddRow("变量设置",Inline(addRepeat,addYear,new Label{Text="来源与粘贴地址均填写 表名!地址；可留空或删除不需要的组。",AutoSize=true}));
@@ -101,9 +122,23 @@ namespace Excel_Iterate
             files.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "状态", ReadOnly = true, Width = 200 }); Ui.StyleGrid(files);
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(16) };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute,360)); root.RowStyles.Add(new RowStyle(SizeType.Absolute,0)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.Percent,100)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 24));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 18));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var actions = Ui.ActionBar(); actions.Controls.AddRange(new Control[] { preview, execute, stop });
-            var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true};scroll.Controls.Add(settings);root.Controls.Add(scroll, 0, 0);  var progressPanel=new Panel{Dock=DockStyle.Top,AutoSize=true};progressPanel.Controls.Add(progress);progressPanel.Controls.Add(progressText);root.Controls.Add(progressPanel, 0, 2); root.Controls.Add(log, 0, 3); root.Controls.Add(actions, 0, 4); dialog.Controls.Add(root);
+            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            scroll.Controls.Add(settings);
+            var progressPanel = new Panel { Dock = DockStyle.Top, AutoSize = true };
+            progressPanel.Controls.Add(progress);
+            progressPanel.Controls.Add(progressText);
+            root.Controls.Add(scroll, 0, 0);
+            root.Controls.Add(files, 0, 1);
+            root.Controls.Add(progressPanel, 0, 2);
+            root.Controls.Add(log, 0, 3);
+            root.Controls.Add(actions, 0, 4);
+            dialog.Controls.Add(root);
             preview.Click += delegate { Attempt(delegate { Begin(false); }); }; execute.Click += delegate { Attempt(delegate { Begin(true); }); };
             stop.Enabled = false; stop.Click += delegate { stopping = true; Message("正在停止；当前临时副本将丢弃，已经输出的成功文件保留。"); };
             timer.Tick += delegate { Advance(); };refreshTimer.Tick+=delegate{FlushUi();};refreshTimer.Start();
@@ -116,6 +151,49 @@ namespace Excel_Iterate
             value.Dock = DockStyle.None; value.Anchor = AnchorStyles.Left | AnchorStyles.Right; value.Margin = new Padding(0, 4, 12, 4); settings.Controls.Add(value, 1, row);
             if (action != null) { action.Anchor = AnchorStyles.Left; action.Margin = new Padding(0, 3, 8, 3); settings.Controls.Add(action, 2, row); }
             if (secondary != null) { secondary.Anchor = AnchorStyles.Left; secondary.Margin = new Padding(0, 3, 0, 3); settings.Controls.Add(secondary, 3, row); }
+        }
+        private void AddParameterRow(string label, TextBox sheet, string addressLabel, TextBox address,
+            string endLabel = null, TextBox end = null)
+        {
+            var fields = new TableLayoutPanel
+            {
+                ColumnCount = 5, RowCount = 1, AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink
+            };
+            int labelWidth = TextRenderer.MeasureText("已编排区域", dialog.Font).Width + 16;
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, labelWidth));
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, labelWidth));
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+            fields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            AddParameterField(fields, sheet, 0);
+            AddParameterField(fields, address, 2);
+            fields.Controls.Add(ParameterLabel(addressLabel), 1, 0);
+            if (end != null)
+            {
+                AddParameterField(fields, end, 4);
+                fields.Controls.Add(ParameterLabel(endLabel), 3, 0);
+            }
+            AddRow(label, fields);
+            settings.SetColumnSpan(fields, 3);
+        }
+
+        private static void AddParameterField(TableLayoutPanel fields, TextBox field, int column)
+        {
+            field.Dock = DockStyle.Fill;
+            field.Margin = Padding.Empty;
+            fields.Controls.Add(field, column, 0);
+        }
+
+        private static Label ParameterLabel(string text)
+        {
+            return new Label
+            {
+                Text = text, AutoSize = true, Anchor = AnchorStyles.Right,
+                Margin = new Padding(8, 0, 8, 0)
+            };
         }
         private void LoadFiles()
         {
@@ -358,7 +436,21 @@ namespace Excel_Iterate
             if (scratch != null && Directory.Exists(scratch)) Directory.Delete(scratch, false);
             workingFile = scratch = null;
         }
-        public void Dispose() { refreshTimer.Stop();refreshTimer.Dispose();FlushUi();timer.Stop(); timer.Dispose(); try { Cleanup(); } finally { try{ReleaseHiddenApplication();}finally{dialog.Dispose();} } }
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            refreshTimer.Stop();
+            refreshTimer.Dispose();
+            timer.Stop();
+            timer.Dispose();
+            try { Cleanup(); }
+            finally
+            {
+                try { ReleaseHiddenApplication(); }
+                finally { dialog.Dispose(); }
+            }
+        }
     }
 }
 

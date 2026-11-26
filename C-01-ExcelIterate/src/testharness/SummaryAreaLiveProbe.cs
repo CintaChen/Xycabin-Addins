@@ -125,6 +125,64 @@ internal static class SingleSummaryLiveProbe
         finally{DialogSizeStore.RootOverride=previousRoot;}
         architecture.Close(false);architectureClosed=true;
     }
+    private static void FileBatchWindow(object application)
+    {
+        using (var workbookWindow = new Form { Text = "自建工作簿窗口样本" })
+        using (var launcher = new Form { Text = "合并批量链接测试入口" })
+        {
+            workbookWindow.Show();
+            launcher.Show(workbookWindow);
+            SummaryFileBatch.Show(application, launcher);
+            Form batch = null;
+            foreach (Form open in Application.OpenForms)
+                if (open.Text == "合并批量链接 · 多文件") batch = open;
+            Check(batch != null, "batch opens modelessly from the launcher");
+            try
+            {
+                Check(!batch.Modal && batch.Owner == null && batch.ShowInTaskbar
+                    && batch.MinimizeBox && workbookWindow.Enabled, "batch is independently restorable and workbook stays enabled");
+                batch.WindowState = FormWindowState.Minimized;
+                Application.DoEvents();
+                Check(batch.WindowState == FormWindowState.Minimized && workbookWindow.Visible
+                    && workbookWindow.WindowState == FormWindowState.Normal && workbookWindow.Enabled,
+                    "minimizing the batch leaves the workbook window accessible");
+                batch.WindowState = FormWindowState.Normal;
+                Application.DoEvents();
+                Check(batch.Visible, "batch can be restored without reopening");
+            }
+            finally { batch.Close(); }
+            Check(batch.IsDisposed && launcher.Enabled, "closing the batch releases it and enables the launcher again");
+        }
+
+        using (var batch = (SummaryFileBatch)Activator.CreateInstance(typeof(SummaryFileBatch), Flags, null, new[] { application }, null))
+        {
+            var dialog = (Form)Get(batch, "dialog");
+            dialog.Show();
+            foreach (int width in new[] { dialog.MinimumSize.Width, dialog.Width })
+            {
+                dialog.Width = width;
+                dialog.PerformLayout();
+                var pathSheet = (TextBox)Get(batch, "pathSheet");
+                var pathCell = (TextBox)Get(batch, "pathCell");
+                var templateName = (TextBox)Get(batch, "templateName");
+                var templateArea = (TextBox)Get(batch, "templateArea");
+                var pasteStart = (TextBox)Get(batch, "pasteStart");
+                var leadName = (TextBox)Get(batch, "leadName");
+                var leadArea = (TextBox)Get(batch, "leadArea");
+                Func<Control, System.Drawing.Point> origin = control => control.PointToScreen(System.Drawing.Point.Empty);
+                Check(origin(pathSheet).X == origin(templateName).X && origin(templateName).X == origin(leadName).X
+                    && origin(pathCell).X == origin(templateArea).X && origin(templateArea).X == origin(leadArea).X,
+                    "table and address fields share alignment at width " + width);
+                Check(origin(templateName).Y - origin(pathSheet).Y == origin(leadName).Y - origin(templateName).Y
+                    && origin(templateName).Y == origin(templateArea).Y && origin(templateArea).Y == origin(pasteStart).Y
+                    && Math.Abs(templateName.Width - pasteStart.Width) <= 2 && Math.Abs(templateArea.Width - pasteStart.Width) <= 2,
+                    "parameter fields use even widths and spacing at width " + width);
+                var files = (DataGridView)Get(batch, "files");
+                Check(files.Visible && files.Height > files.ColumnHeadersHeight + files.RowTemplate.Height,
+                    "file checklist is visible with room for at least one result");
+            }
+        }
+    }
     private static void FileBatch(object application, ProbeSession session)
     {
         string input = System.IO.Path.Combine(session.DirectoryPath, "inputs"), output = System.IO.Path.Combine(session.DirectoryPath, "outputs");
@@ -368,6 +426,7 @@ internal static class SingleSummaryLiveProbe
                     }
                     if(Array.IndexOf(args,"--consolidated-only")>=0){ConsolidatedTemplates((object)app,session);Console.WriteLine("PASS: "+checks+" consolidated checks");return session.Finish(0);}
                     if(Array.IndexOf(args,"--structure-only")>=0){StructureTemplates((object)app,session);Console.WriteLine("PASS: "+checks+" structure template checks");return session.Finish(0);}
+                    if(Array.IndexOf(args,"--file-batch-window-only")>=0){FileBatchWindow((object)app);Console.WriteLine("PASS: "+checks+" file batch window checks");return session.Finish(0);}
                     if(Array.IndexOf(args,"--file-batch-only")>=0){FileBatch((object)app,session);Console.WriteLine("PASS: "+checks+" file batch checks");return session.Finish(0);}
                     if(Array.IndexOf(args,"--variables-only")>=0){VariableHeaders((object)app,session);Console.WriteLine("PASS: "+checks+" variable header checks");return session.Finish(0);}
                     dynamic book=books.Add();session.Own((object)book,delegate{book.Close(false);});
