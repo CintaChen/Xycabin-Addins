@@ -9,7 +9,11 @@ using System.Security.Authentication;
 using System.Threading;
 using System.Threading.Tasks;
 
+#if WPS_WORD
+namespace WordUpdater
+#else
 namespace Excel_Iterate
+#endif
 {
     internal sealed class UpdateRelease
     {
@@ -29,6 +33,12 @@ namespace Excel_Iterate
 
     internal static class UpdateCheckClient
     {
+#if WPS_WORD
+        internal const string ProductName = "WordUpdater";
+#else
+        internal const string ProductName = "Excel-Iterate";
+#endif
+
         internal static readonly Uri ManifestAddress = new Uri("https://gyrsmsj.com/update/manifest.json");
 
         private static readonly HttpClient Client = new HttpClient(CreateHandler())
@@ -57,7 +67,11 @@ namespace Excel_Iterate
         [DataContract]
         private sealed class Products
         {
-            [DataMember(Name = "excel")] internal Product Excel;
+#if WPS_WORD
+            [DataMember(Name = "word")] internal Product Current;
+#else
+            [DataMember(Name = "excel")] internal Product Current;
+#endif
         }
 
         [DataContract]
@@ -77,7 +91,7 @@ namespace Excel_Iterate
                 using (var request = new HttpRequestMessage(HttpMethod.Get, address))
                 {
                     request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
-                    request.Headers.UserAgent.ParseAdd("Excel-Iterate");
+                    request.Headers.UserAgent.ParseAdd(ProductName);
                     request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                     using (var response = await (client ?? Client).SendAsync(request, cancellation).ConfigureAwait(false))
                     {
@@ -115,8 +129,10 @@ namespace Excel_Iterate
         // Local release dates by exact version. Manifest dates take precedence when available.
         internal static DateTime? KnownPublishedOn(Version version)
         {
+#if WPS_EXCEL
             if (version == new Version(1, 0, 0, 0)) return new DateTime(2026, 12, 12);
             if (version == new Version(0, 9, 9, 8)) return new DateTime(2026, 12, 1);
+#endif
             return null;
         }
 
@@ -125,9 +141,9 @@ namespace Excel_Iterate
             var manifest = (Manifest)new DataContractJsonSerializer(typeof(Manifest)).ReadObject(stream);
             if (manifest == null || manifest.Schema != 1)
                 throw new InvalidDataException("未识别官网的更新清单格式。");
-            var data = manifest.Products == null ? null : manifest.Products.Excel;
+            var data = manifest.Products == null ? null : manifest.Products.Current;
             if (data == null)
-                throw new InvalidDataException("未读到 Excel-Iterate 的版本信息。");
+                throw new InvalidDataException("未读到 " + ProductName + " 的版本信息。");
             Version version;
             if (!Version.TryParse(data.Version, out version) || version.Revision < 0 ||
                 version.Major > 65534 || version.Minor > 65534 || version.Build > 65534 || version.Revision > 65534)

@@ -44,10 +44,12 @@ namespace WordUpdater
             Connect.Log("VSTO FinishInitialization");
             // 尝试提前建立与 WPS Application 的连接（失败则在点击时重试）
             Connect.EnsureApplication();
+            Connect.StartUpdateCheck();
         }
 
         protected override void OnShutdown()
         {
+            Connect.StopUpdateCheck();
             Connect.CloseAgentExtension();
             Connect.Log("VSTO OnShutdown");
             Connect.CloseViewForm();          // 关掉还开着的「查看链接」非模态窗

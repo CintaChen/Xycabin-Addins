@@ -10,11 +10,21 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Xml;
+#if WPS_WORD
+using WordUpdater;
+#else
 using Excel_Iterate;
+#endif
 
 internal static class UpdateCheckProbe
 {
-    private const string WebsiteDownloadPage = "https://gyrsmsj.com/#guide/excel/downloads";
+#if WPS_WORD
+    private const string Product = "word", OtherProduct = "excel", KnownInstalledDate = "未提供", KnownNewReleaseDate = "未提供";
+#else
+    private const string Product = "excel", OtherProduct = "word", KnownInstalledDate = "2026/12/1", KnownNewReleaseDate = "2026/12/12";
+#endif
+    private const string DownloadPath = "/#guide/" + Product + "/downloads";
+    private const string WebsiteDownloadPage = "https://gyrsmsj.com" + DownloadPath;
     private static int checks;
 
     private static void Check(bool condition, string detail)
@@ -29,11 +39,11 @@ internal static class UpdateCheckProbe
             return UpdateCheckClient.ReadManifest(content);
     }
 
-    private static string ManifestJson(string version, string downloadPage = "/#guide/excel/downloads", int schema = 1, string publishedOn = null)
+    private static string ManifestJson(string version, string downloadPage = DownloadPath, int schema = 1, string publishedOn = null)
     {
         return @"{""schema"":" + schema + @",""products"":{
-            ""word"":{""version"":""9.0.0.0"",""download_page"":""/#guide/word/downloads""},
-            ""excel"":{""version"":""" + version + @""",""download_page"":""" + downloadPage + @""",""notes"":""表格更新详情"""
+            """ + OtherProduct + @""":{""version"":""9.0.0.0"",""download_page"":""/#guide/" + OtherProduct + @"/downloads""},
+            """ + Product + @""":{""version"":""" + version + @""",""download_page"":""" + downloadPage + @""",""notes"":""产品更新详情"""
             + (publishedOn == null ? "" : @",""published_on"":""" + publishedOn + @"""") + @"}},
             ""files"":{""resource:excel"":{""version"":""8.0.0.0"",""available"":true}}}";
     }
@@ -122,16 +132,16 @@ internal static class UpdateCheckProbe
                 && currentDate.Visible && currentDate.Text.StartsWith("当前版本发布日期：") && date.Text.StartsWith("最新版本发布日期：")
                 && currentDate.Top >= field("currentVersion").Bottom && date.Top >= latest.Bottom,
                 "Each version has its own publication date below the number.");
-            if (installed == new Version(0, 9, 9, 8)) Check(currentDate.Text.EndsWith("2026/12/1"), "Use the documented release date.");
+            if (installed == new Version(0, 9, 9, 8)) Check(currentDate.Text.EndsWith(KnownInstalledDate), "Use the documented release date.");
             if (installed == new Version(1, 0, 0, 0))
-                Check(currentDate.Text.EndsWith("2026/12/12"), "An older remote version cannot replace the current release date.");
+                Check(currentDate.Text.EndsWith(KnownNewReleaseDate), "An older remote version cannot replace the current release date.");
             if (expectedStatus == "当前版本已是最新" && installed == new Version(0, 9, 9, 10))
                 Check(currentDate.Text.EndsWith("2026/12/10"), "Matching versions share the manifest date.");
             if (fetch == null)
                 Check(currentDate.Text.EndsWith("未提供") && date.Text.EndsWith("—"), "Unknown dates are not inferred from the local clock.");
             if (canDownload || expectedStatus == "当前版本已是最新")
                 Check(latest.Text == "0.9.9.10" && date.Text.EndsWith("2026/12/10") && field("notesHeading").Text == "更新说明"
-                    && notes.Text.Contains("表格更新详情"), "Metadata remains visible regardless of update availability.");
+                    && notes.Text.Contains("产品更新详情"), "Metadata remains visible regardless of update availability.");
             var autoCheck = (CheckBox)field("autoCheck");
             Check(autoCheck.Text == "启动时自动检查更新" && (fetch != null || !autoCheck.Checked), "The preview checkbox defaults to unchecked.");
             Check(retry.Visible && retry.Enabled == (fetch != null) && (fetch != null || !download.Enabled), "Preview is inert and retry is separate from download.");
@@ -179,7 +189,7 @@ internal static class UpdateCheckProbe
             ((Button)notice.Controls.Find("retry", true).Single()).PerformClick();
             Check(refresh == 1 && !download.Enabled && notice.Controls.Find("latestVersion", true).Single().Text == "—"
                 && notice.Controls.Find("publishedOn", true).Single().Text.EndsWith("—")
-                && notice.Controls.Find("installedOn", true).Single().Text.EndsWith("2026/12/1"),
+                && notice.Controls.Find("installedOn", true).Single().Text.EndsWith(KnownInstalledDate),
                 "A failed recheck clears the cached version and disables the stale link.");
             notice.Close();
         }
@@ -227,7 +237,7 @@ internal static class UpdateCheckProbe
                 if (request.RequestUri.Host == "gyrsmsj.com") return Redirect("https://www.gyrsmsj.com/update/manifest.json");
                 return JsonResponse();
             });
-            Check(requests == 2 && redirected.DownloadPage.AbsoluteUri == "https://www.gyrsmsj.com/#guide/excel/downloads",
+            Check(requests == 2 && redirected.DownloadPage.AbsoluteUri == ("https://www.gyrsmsj.com" + DownloadPath),
                 "Follow the official HTTPS redirect and resolve download paths on that host.");
             RejectRequest(request => Redirect("https://other.example.test/update/manifest.json"), "HTTP 301");
             RejectRequest(request => Redirect("https://gyrsmsj.com/login"), "HTTP 301");
@@ -235,28 +245,28 @@ internal static class UpdateCheckProbe
             RejectRequest(request => new HttpResponseMessage(HttpStatusCode.OK)
                 { Content = new StringContent("<html>登录</html>", Encoding.UTF8, "text/html") }, "官网版本接口返回了网页");
             Check(release.Version > new Version(0, 9, 9, 8), "Versions must compare numerically.");
-            Check(release.Version == new Version(0, 9, 9, 10), "Use products.excel and ignore other products and resource listings.");
+            Check(release.Version == new Version(0, 9, 9, 10), "Select the host product and ignore other products and resource listings.");
             Check(release.Version <= new Version(0, 9, 9, 10) && release.Version <= new Version(1, 0, 0, 0),
                 "An equal or older release must not offer an update.");
-            Check(release.Notes == "表格更新详情" && release.DownloadPage.AbsoluteUri == WebsiteDownloadPage,
+            Check(release.Notes == "产品更新详情" && release.DownloadPage.AbsoluteUri == WebsiteDownloadPage,
                 "The notice must preserve release notes and open the download page on the website.");
             Check(release.PublishedOn == new DateTime(2026, 12, 10), "Parse a date from the manifest.");
-            Check(Read(ManifestJson("0.9.9.8")).PublishedOn == new DateTime(2026, 12, 1), "Show the official v0.9.9.8 release date for legacy manifests.");
+            Check(Read(ManifestJson("0.9.9.8")).PublishedOn == UpdateCheckClient.KnownPublishedOn(new Version(0, 9, 9, 8)), "Apply the host’s exact legacy release date if available.");
             Check(Read(ManifestJson("0.9.9.10", publishedOn: "2026-02-30")).PublishedOn == null &&
                 Read(ManifestJson("0.9.9.10")).PublishedOn == null, "Invalid or missing dates do not discard otherwise valid releases.");
             Reject(ManifestJson("0.9.9"), "Reject incomplete versions.");
             Reject(ManifestJson("0.9.9.10", "https://other.example.test/"), "Reject a different download host.");
             Reject(ManifestJson("0.9.9.10", "http://gyrsmsj.com/"), "Reject insecure downloads.");
             Reject(ManifestJson("0.9.9.10", "https://gyrsmsj.com:9443/"), "Reject a different download port.");
-            Reject(@"{""schema"":1,""products"":{""excel"":{""version"":""0.9.9.10""}}}", "Reject a missing download page.");
-            Reject(@"{""schema"":1,""products"":{""word"":{""version"":""9.0.0.0"",""download_page"":""/#guide/word/downloads""}}}",
+            Reject(@"{""schema"":1,""products"":{""" + Product + @""":{""version"":""0.9.9.10""}}}", "Reject a missing download page.");
+            Reject(@"{""schema"":1,""products"":{""" + OtherProduct + @""":{""version"":""9.0.0.0"",""download_page"":""/#guide/" + OtherProduct + @"/downloads""}}}",
                 "Reject a manifest that lists only another add-in.");
             Reject(ManifestJson("0.9.9.10", schema: 2), "Reject an unsupported manifest schema.");
             CheckDialog(new Version(0, 9, 9, 8), token => Task.FromResult(release), "发现新版本", true);
             CheckRetry(release);
             CheckDialog(release.Version, token => Task.FromResult(release), "当前版本已是最新", false);
             CheckDialog(new Version(1, 0, 0, 0), token => Task.FromResult(release), "当前版本已是最新", false);
-            Check(Read(ManifestJson("1.0.0.0")).PublishedOn == new DateTime(2026, 12, 12), "Use the 1.0 release date without a manifest date.");
+            Check(Read(ManifestJson("1.0.0.0")).PublishedOn == UpdateCheckClient.KnownPublishedOn(new Version(1, 0, 0, 0)), "Unknown dates stay unknown without a manifest date.");
             Check(Read(ManifestJson("1.0.0.0", publishedOn: "2026-12-13")).PublishedOn == new DateTime(2026, 12, 13),
                 "An explicit publication date overrides the local release record.");
             CheckDialog(release.Version, token => { throw new IOException("模拟连接失败"); }, "暂时无法检查更新", false);
@@ -269,7 +279,7 @@ internal static class UpdateCheckProbe
                 using (var source = File.OpenRead(args[0]))
                 {
                     var published = UpdateCheckClient.ReadManifest(source);
-                    Check(published.DownloadPage.AbsoluteUri == WebsiteDownloadPage, "The website manifest must point to its Excel download page.");
+                    Check(published.DownloadPage.AbsoluteUri == WebsiteDownloadPage, "The website manifest must point to the selected product’s download page.");
                     Console.WriteLine("Website manifest: " + published.Version + " | " + published.DownloadPage);
                 }
             }

@@ -3,7 +3,11 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
+#if WPS_WORD
+namespace WordUpdater
+#else
 namespace Excel_Iterate
+#endif
 {
     // Keep task-specific enablement and click handlers in the owning window.
     internal static class ExcelTaskUi

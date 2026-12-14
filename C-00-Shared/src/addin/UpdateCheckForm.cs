@@ -11,7 +11,11 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Xml;
 
+#if WPS_WORD
+namespace WordUpdater
+#else
 namespace Excel_Iterate
+#endif
 {
     internal sealed class UpdateCheckForm : Form
     {
@@ -54,7 +58,7 @@ namespace Excel_Iterate
             currentVersion = version;
             currentDate = UpdateCheckClient.KnownPublishedOn(version);
             fetch = fetchRelease;
-            Text = "检查更新 - Excel-Iterate";
+            Text = "检查更新 - " + UpdateCheckClient.ProductName;
             DialogSizing.Prepare(this, "extension.updateCheck", "update", Ui.Blue);
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6 };
             layout.SuspendLayout();
@@ -63,7 +67,7 @@ namespace Excel_Iterate
                 layout.RowStyles.Add(new RowStyle(i == 3 ? SizeType.Percent : SizeType.AutoSize, i == 3 ? 100 : 0));
 
             BackColor = ExcelTaskUi.Canvas;
-            var brand = ExcelTaskUi.Heading("Excel-Iterate", status);
+            var brand = ExcelTaskUi.Heading(UpdateCheckClient.ProductName, status);
             layout.Controls.Add(brand, 0, 0);
             var card = new UiCard { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
             var versions = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, RowCount = 3 };
@@ -131,7 +135,7 @@ namespace Excel_Iterate
             retry.Click += Check;
             download.Name = "download";
             download.Click += OpenDownload;
-            download.AccessibleDescription = "打开 Excel-Iterate 官网下载页，不会自动安装。";
+            download.AccessibleDescription = "打开 " + UpdateCheckClient.ProductName + " 官网下载页，不会自动安装。";
             var hint = new ToolTip();
             hint.SetToolTip(download, download.AccessibleDescription);
             Disposed += delegate { hint.Dispose(); };

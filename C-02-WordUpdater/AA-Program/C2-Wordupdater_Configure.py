@@ -273,6 +273,11 @@ BUTTONS.append({"id": "btnAgentExtension", "group": ("grpExtension", "扩展"),
     "action": "feature", "callback": "OnToggleAgentExtension",
     "get_pressed": "GetAgentExtensionPressed", "builtin_icon": "agent",
     "screentip": "显示或隐藏 Agent-Evo", "supertip": "包含 AI 网站、离线开发文档和弹窗尺寸设置；按用户记住本项目的选择。"})
+BUTTONS.append({"id": "btnUpdateCheck", "group": ("grpExtension", "扩展"),
+    "label": "检查更新", "size": "large", "builtin_icon": "update",
+    "action": "feature", "callback": "OnCheckForUpdates",
+    "screentip": "检查 WordUpdater 是否有新版本",
+    "supertip": "查看版本、发布日期、更新说明并前往官网下载。可开启启动时自动检查。"})
 EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAgentTabVisible", "buttons": [
     {"id": "menuAgentApi", "group": ("grpAgentResources", "详情"), "type": "menu",
      "label": "调用API", "size": "large", "builtin_icon": "web", "children": [

@@ -50,6 +50,11 @@
     "AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/WatermarkPdf/Connect.WatermarkPdf.Entry.cs",
     "AC-Original Code/WordUpdater/Feedback/Feedback/Connect.Feedback.Entry.cs",
     "AC-Original Code/WordUpdater/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs",
+    "AC-Original Code/WordUpdater/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs",
+    "@shared/src/addin/Connect.UpdateCheck.cs",
+    "@shared/src/addin/UpdateCheckClient.cs",
+    "@shared/src/addin/ExcelTaskUi.cs",
+    "@shared/src/addin/UpdateCheckForm.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/Connect.AgentApi.Entry.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/AgentCloud/Connect.AgentCloud.Entry.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/AgentCloud/AgentBaidu/Connect.AgentBaidu.Entry.cs",
@@ -278,6 +283,11 @@
       "offline": false
     },
     {
+      "name": "UpdateCheckProbe",
+      "source": "@shared/src/testharness/UpdateCheckProbe.cs",
+      "references": ["@addin", "System.Windows.Forms.dll", "System.Drawing.dll"]
+    },
+    {
       "name": "PdfWorkerHostProbe",
       "source": "@shared/src/testharness/PdfWorkerHostProbe.cs",
       "references": [],
@@ -389,6 +399,17 @@
       "entry": "AC-Original Code/WordUpdater/Feedback/Feedback/Connect.Feedback.Entry.cs",
       "implementation": [],
       "tests": []
+    },
+    "btnUpdateCheck": {
+      "directory": "AC-Original Code/WordUpdater/Extensions/UpdateCheck",
+      "entry": "AC-Original Code/WordUpdater/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs",
+      "implementation": [
+        "@shared/src/addin/Connect.UpdateCheck.cs",
+        "@shared/src/addin/UpdateCheckClient.cs",
+        "@shared/src/addin/ExcelTaskUi.cs",
+        "@shared/src/addin/UpdateCheckForm.cs"
+      ],
+      "tests": ["@shared/src/testharness/UpdateCheckProbe.cs"]
     },
     "btnAgentExtension": {
       "directory": "AC-Original Code/WordUpdater/Extensions/AgentExtension",
@@ -694,6 +715,7 @@
     "btnFeedback": "Feedback",
     "grpExtension": "Extensions",
     "btnAgentExtension": "AgentExtension",
+    "btnUpdateCheck": "UpdateCheck",
     "tabAgentEvo": "AgentEvo",
     "grpAgentResources": "Details",
     "menuAgentApi": "AgentApi",
