@@ -289,7 +289,10 @@ namespace Excel_Iterate
             int name = CompanyWorkbookRules.Column(headers, request.NameField);
             int code = request.UpdateLead ? CompanyWorkbookRules.Column(headers, request.CodeField) : 0;
             int full = request.UpdateLead ? CompanyWorkbookRules.Column(headers, request.FullNameField) : 0;
-            int sequence = request.UpdateStructureFields ? CompanyWorkbookRules.Column(headers, "序号") : 0;
+            int sequence = 0;
+            if (request.UpdateStructureFields && !headers.TryGetValue("序号", out sequence) && !headers.TryGetValue("编码", out sequence))
+                throw new InvalidOperationException("来源工作表「" + request.SourceSheet + "」第 " + request.HeaderRow
+                    + " 行缺少「序号」或「编码」字段。请核对来源表头行。实际字段：" + string.Join("、", headers.Keys));
             if (request.UpdateLead)
             {
                 using (var bag = new ComBag()) CheckTarget(Sheet(request.TargetSheet, bag), request);

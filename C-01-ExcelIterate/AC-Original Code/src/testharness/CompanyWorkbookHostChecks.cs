@@ -237,7 +237,35 @@ internal static class CompanyWorkbookHostChecks
                 form.StructureMode.Checked = false;
                 var rows = host.Preview(request, delegate { }, parent);
                 check(rows.Count == 2 && rows[0].Sequence == "01-02-" && rows[1].Sequence == "01-03-", "ordinary parent Lead reading retains each company sequence");
+                var parentCells = parentApp.Workbooks.Template.Worksheets.Lead.Cells;
+                parentCells.Item(1, 3).Value2 = "编码";
+                request.CodeField = "编码";
+                for (int row = 2; row <= 3; row++) parentCells.Item(row, 6).Value2 = "！code-company-" + row + ".xlsx";
+                var codeRows = host.Preview(request, delegate { }, parent);
+                check(codeRows.Count == 2 && codeRows[0].Sequence == "01-02-" && codeRows[1].Sequence == "01-03-" && codeRows[0].Code == "01-02-",
+                    "source code header supplies target sequence while preserving the selected company field");
+                parentCells.Item(1, 7).Value2 = "序号";
+                parentCells.Item(2, 7).Value2 = "primary-02-"; parentCells.Item(3, 7).Value2 = "primary-03-";
+                var preferred = host.Preview(request, delegate { }, parent);
+                check(preferred[0].Sequence == "primary-02-" && preferred[0].Code == "01-02-", "explicit source sequence takes precedence over the code header");
+                parentCells.Item(1, 7).Value2 = "";
+                parentCells.Item(1, 3).Value2 = "标识";
+                request.CodeField = "公司简称";
+                bool missingSequence = false;
+                try { host.Preview(request, delegate { }, parent); }
+                catch (InvalidOperationException error) { missingSequence = error.Message.Contains("缺少「序号」或「编码」") && error.Message.Contains("公司全称"); }
+                check(missingSequence, "missing source sequence and code headers report source context and available fields");
+                parentCells.Item(1, 3).Value2 = "编码";
                 foreach (var row in rows) host.Generate(request, row, CompanyWorkbookHost.UpdateLead);
+                foreach (var row in codeRows) host.Generate(request, row, CompanyWorkbookHost.UpdateLead);
+                foreach (var row in codeRows)
+                {
+                    var output = app.Workbooks.Outputs.Values.Single(book => Convert.ToString(book.Worksheets.Lead.Cells.Item(2, 6).Value2) == Path.GetFileName(row.OutputPath)).Worksheets.Lead.Cells;
+                    check(Convert.ToString(output.Item(2, 3).Value2) == row.Sequence && Convert.ToString(output.Item(2, 4).Value2) == row.Code && Convert.ToString(output.Item(2, 5).Value2) == row.FullName,
+                        "source code header generates all four target Lead identity fields " + row.Row);
+                    check(Convert.ToDouble(output.Item(2, 1).Value2) == new DateTime(2028, 12, 31).ToOADate() && Convert.ToString(output.Item(2, 2).Value2) == "2028年度",
+                        "source code header preserves target date and period " + row.Row);
+                }
                 foreach (var row in rows)
                 {
                     var output = app.Workbooks.Outputs.Values.Single(book => Convert.ToString(book.Worksheets.Lead.Cells.Item(2, 6).Value2) == Path.GetFileName(row.OutputPath)).Worksheets.Lead.Cells;
